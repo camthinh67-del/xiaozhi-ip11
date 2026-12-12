@@ -1,0 +1,18 @@
+{
+  "name": "Xiaozhi Robot S25",
+  "short_name": "Xiaozhi",
+  "description": "Robot AI Mini Xiaozhi cho Samsung Galaxy S25",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

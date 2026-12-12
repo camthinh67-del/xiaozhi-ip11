@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Tiến sĩ Bờm · iPhone 11</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #000000; color: #e2f5ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden; touch-action: manipulation;
+    }
+    #stage {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: filter 0.35s ease;
+    }
+    body.night #stage, body.night #clockOverlay {
+      filter: brightness(0.42);
+    }
+    #eyesCanvas {
+      width: 100%; height: 100%; display: block;
+    }
+
+    /* Desk clock overlay when sleeping / idle */
+    #clockOverlay {
+      position: fixed;
+      top: 12%; left: 50%; transform: translateX(-50%);
+      text-align: center; pointer-events: none; z-index: 12;
+      opacity: 0; transition: opacity 0.45s ease;
+    }
+    #clockOverlay.show { opacity: 1; }
+    #clockTime {
+      font-size: clamp(46px, 9vw, 96px);
+      font-weight: 700;
+      letter-spacing: 3px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 0 24px rgba(56, 232, 255, 0.25);
+    }
+    #clockDate {
+      margin-top: 6px;
+      font-size: clamp(13px, 1.9vw, 18px);
+      color: rgba(148, 163, 184, 0.85);
+      letter-spacing: 1px;
+    }
+
+    /* Top subtle HUD */
+    #topBar {
+      position: fixed; top: max(12px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      right: max(16px, env(safe-area-inset-right));
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px;
+      pointer-events: none; z-index: 20;
+    }
+    .pill {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.82);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: opacity 0.3s, background 0.2s;
+      white-space: nowrap;
+    }
+    .pill:active { background: rgba(255, 255, 255, 0.22); }
+    .pill.on { border-color: rgba(56, 232, 255, 0.6); color: #38e8ff; background: rgba(56, 232, 255, 0.14); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #64748b; box-shadow: 0 0 8px currentColor;
+    }
+    .dot.idle { background: #38e8ff; color: #38e8ff; }
+    .dot.listening { background: #22c55e; color: #22c55e; animation: pulse 1s infinite; }
+    .dot.speaking { background: #f59e0b; color: #f59e0b; animation: pulse 0.6s infinite; }
+    .dot.error { background: #ef4444; color: #ef4444; }
+    @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.45);opacity:0.65} }
+
+    .controls {
+      display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+      opacity: 0.38; transition: opacity 0.25s;
+    }
+    .controls:hover, .controls.active { opacity: 1; }
+
+    /* Subtitle bar */
+    #subtitleWrap {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      width: min(86vw, 760px);
+      text-align: center;
+      pointer-events: none; z-index: 15;
+    }
+    #subtitle {
+      display: inline-block;
+      background: rgba(0, 0, 0, 0.72);
+      border: 1px solid rgba(56, 232, 255, 0.2);
+      border-radius: 16px;
+      padding: 8px 18px;
+      font-size: clamp(15px, 2.3vw, 22px);
+      line-height: 1.38;
+      color: #f1f5f9;
+      text-shadow: 0 1px 6px rgba(0,0,0,0.8);
+      opacity: 0; transition: opacity 0.25s;
+      max-height: 26vh; overflow: hidden;
+    }
+    #subtitle.show { opacity: 1; }
+    #hint {
+      margin-top: 6px; font-size: 12.5px;
+      color: rgba(148, 163, 184, 0.65);
+    }
+
+    /* Activation modal */
+    #activationBox {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(0, 0, 0, 0.86);
+      backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    #activationBox.show { display: flex; }
+    .card {
+      width: min(92vw, 440px);
+      background: #0b1220;
+      border: 1px solid rgba(56, 232, 255, 0.35);
+      border-radius: 22px;
+      padding: 22px 24px;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(56, 232, 255, 0.14);
+    }
+    .card h2 { margin: 0 0 8px; font-size: 19px; color: #38e8ff; }
+    .card p { margin: 6px 0; font-size: 14px; color: #cbd5e1; line-height: 1.45; }
+    .codeBig {
+      margin: 14px 0;
+      font-size: 40px; font-weight: 800; letter-spacing: 6px;
+      color: #ffffff;
+      background: rgba(56, 232, 255, 0.12);
+      border: 1px dashed rgba(56, 232, 255, 0.45);
+      border-radius: 14px;
+      padding: 12px 10px 12px 16px;
+      user-select: text;
+    }
+    .btnRow { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+    .btn {
+      border: none; border-radius: 12px; padding: 10px 16px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn.primary { background: #38e8ff; color: #02131d; }
+    .btn.secondary { background: rgba(255,255,255,0.12); color: #e2e8f0; }
+    .macText { font-size: 12px; color: #64748b; margin-top: 10px; font-family: monospace; }
+
+    /* Music Mini-Player & Drawer */
+    #miniPlayer {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      width: min(92vw, 460px);
+      background: rgba(11, 18, 32, 0.88);
+      border: 1px solid rgba(56, 232, 255, 0.32);
+      backdrop-filter: blur(12px);
+      border-radius: 18px;
+      padding: 8px 12px;
+      display: none; align-items: center; gap: 10px;
+      z-index: 25;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.65);
+    }
+    #miniPlayer.show { display: flex; }
+    body.music-playing #subtitleWrap { bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px)); }
+    .mpInfo { flex: 1; min-width: 0; }
+    .mpTitle {
+      font-size: 13.5px; font-weight: 600; color: #f1f5f9;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mpSub {
+      font-size: 11.5px; color: #94a3b8;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mpBtn {
+      background: rgba(255,255,255,0.1); border: none; color: #e2f5ff;
+      border-radius: 999px; width: 34px; height: 34px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 15px; cursor: pointer; flex-shrink: 0;
+    }
+    .mpBtn:active { background: rgba(56,232,255,0.28); }
+    .mpBtn.primary { background: rgba(56,232,255,0.22); color: #38e8ff; }
+
+    #musicModal {
+      position: fixed; inset: 0; z-index: 45;
+      background: rgba(0,0,0,0.82); backdrop-filter: blur(10px);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    #musicModal.show { display: flex; }
+    .musicCard {
+      width: min(94vw, 500px); max-height: 86vh;
+      background: #0b1220;
+      border: 1px solid rgba(56, 232, 255, 0.35);
+      border-radius: 22px; padding: 16px 18px;
+      display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 0 40px rgba(56, 232, 255, 0.14);
+    }
+    .musicHead { display: flex; align-items: center; justify-content: space-between; }
+    .musicHead h3 { margin: 0; font-size: 17px; color: #38e8ff; }
+    .searchRow { display: flex; gap: 8px; }
+    .searchInput {
+      flex: 1; background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 12px;
+      padding: 9px 12px; color: #f8fafc; font-size: 14px;
+      outline: none; user-select: text;
+    }
+    .searchInput:focus { border-color: #38e8ff; }
+    .chipRow { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+      color: #cbd5e1; border-radius: 999px; padding: 5px 10px;
+      font-size: 12px; cursor: pointer;
+    }
+    .chip:active { background: rgba(56,232,255,0.2); color: #38e8ff; }
+    .trackList {
+      flex: 1; overflow-y: auto; max-height: 44vh;
+      display: flex; flex-direction: column; gap: 6px;
+      padding-right: 2px;
+    }
+    .trackItem {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 9px 12px; cursor: pointer;
+    }
+    .trackItem:active, .trackItem.active {
+      background: rgba(56,232,255,0.14); border-color: rgba(56,232,255,0.45);
+    }
+    .trackName { font-size: 13.5px; font-weight: 600; color: #f1f5f9; }
+    .trackMeta { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+    .trackTag {
+      font-size: 11px; padding: 2px 7px; border-radius: 8px;
+      background: rgba(56,232,255,0.15); color: #38e8ff; flex-shrink: 0;
+    }
+    .trackTag.local { background: rgba(52,211,153,0.16); color: #34d399; }
+
+    /* Camera Preview & Watch Mode */
+    #camPreviewWrap {
+      position: fixed;
+      top: max(58px, calc(env(safe-area-inset-top) + 46px));
+      left: max(16px, env(safe-area-inset-left));
+      width: 96px; height: 72px;
+      border-radius: 12px; overflow: hidden;
+      border: 1px solid rgba(56, 232, 255, 0.45);
+      background: #000;
+      display: none; z-index: 22;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      cursor: pointer;
+    }
+    #camPreviewWrap.show { display: block; }
+    #camVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #camBadge {
+      position: absolute; bottom: 3px; right: 4px;
+      font-size: 10px; padding: 1px 5px; border-radius: 6px;
+      background: rgba(0,0,0,0.68); color: #38e8ff;
+    }
+
+    /* Knowledge Auto-Learn Modal */
+    #knowledgeModal {
+      position: fixed; inset: 0;
+      display: none; align-items: flex-end; justify-content: center;
+      background: rgba(0,0,0,0.72);
+      z-index: 36;
+      padding: 16px;
+      backdrop-filter: blur(8px);
+    }
+    #knowledgeModal.show { display: flex; }
+    .kbMetaRow {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap;
+      font-size: 12px; color: #94a3b8;
+      padding: 8px 10px; border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.07);
+    }
+    .kbItem {
+      padding: 10px 12px; border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.07);
+      margin-bottom: 8px;
+    }
+    .kbItemHead {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    }
+    .kbItemTitle { font-size: 13px; font-weight: 600; color: #f8fafc; line-height: 1.35; }
+    .kbItemSub { font-size: 11px; color: #38e8ff; margin-top: 3px; }
+    .kbItemBody {
+      font-size: 12px; color: #cbd5e1; line-height: 1.45;
+      margin-top: 6px; white-space: pre-wrap;
+    }
+    .kbDelBtn {
+      background: rgba(251,113,133,0.14); color: #fb7185;
+      border: 1px solid rgba(251,113,133,0.28);
+      border-radius: 8px; padding: 4px 8px; font-size: 11px; cursor: pointer; flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="eyesCanvas"></canvas>
+  </div>
+
+  <div id="clockOverlay" class="show">
+    <div id="clockTime">00:00</div>
+    <div id="clockDate">--</div>
+  </div>
+
+  <div id="topBar">
+    <div class="pill" id="statusPill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Chạm mắt để đánh thức</span>
+    </div>
+    <div class="controls" id="controls">
+      <button class="pill" id="btnWake" title="Gọi đánh thức bằng giọng nói">🗣 Gọi tên</button>
+      <button class="pill" id="btnMode" title="Chế độ nói">🎙 Tự động</button>
+      <button class="pill" id="btnMusic" title="Phát nhạc YouTube / MP3">🎵</button>
+      <button class="pill" id="btnKnowledge" title="Kho kiến thức tự học trên mạng">🧠</button>
+      <button class="pill" id="btnCam" title="Chụp nhìn trước mặt">📷</button>
+      <button class="pill" id="btnFlipCam" title="Đổi camera Trước / Sau">🔄 Sau</button>
+      <button class="pill" id="btnWatch" title="Quan sát chuyển động xung quanh">👁</button>
+      <button class="pill" id="btnSleep" title="Cho robot ngủ">😴</button>
+      <button class="pill" id="btnColor" title="Đổi màu mắt">🎨</button>
+      <button class="pill" id="btnStyle" title="Đổi kiểu mắt">👀</button>
+      <button class="pill" id="btnClock" title="Bật/tắt đồng hồ khi ngủ">🕒</button>
+      <button class="pill" id="btnNight" title="Chế độ đêm dịu mắt">🌙</button>
+      <button class="pill" id="btnCode" title="Mã kích hoạt xiaozhi.me">🔑</button>
+      <button class="pill" id="btnFull" title="Toàn màn hình">⛶</button>
+    </div>
+  </div>
+
+  <div id="subtitleWrap">
+    <div id="subtitle"></div>
+    <div id="hint">Chạm vào mắt robot để bắt đầu trò chuyện</div>
+  </div>
+
+  <div id="miniPlayer">
+    <button class="mpBtn primary" id="mpToggle" title="Phát / Tạm dừng">▶</button>
+    <div class="mpInfo" id="mpOpenDrawer">
+      <div class="mpTitle" id="mpTitle">Chưa phát nhạc</div>
+      <div class="mpSub" id="mpSub">Chạm để chọn bài hát</div>
+    </div>
+    <button class="mpBtn" id="mpNext" title="Bài tiếp theo">⏭</button>
+    <button class="mpBtn" id="mpStop" title="Tắt nhạc">✕</button>
+  </div>
+
+  <div id="musicModal">
+    <div class="musicCard">
+      <div class="musicHead">
+        <h3>🎵 Nhạc riêng S25 (YouTube & MP3)</h3>
+        <button class="mpBtn" id="btnCloseMusic" title="Đóng">✕</button>
+      </div>
+      <div class="searchRow">
+        <input class="searchInput" id="musicQuery" type="text" placeholder="Tên bài hát, nhạc sĩ... vd: Riêng một góc trời" />
+        <button class="btn primary" id="btnSearchMusic" style="padding:9px 14px;">Tìm</button>
+      </div>
+      <div class="chipRow" id="musicChips">
+        <button class="chip" data-q="Ngô Thụy Miên">Ngô Thụy Miên</button>
+        <button class="chip" data-q="Trịnh Công Sơn">Trịnh Công Sơn</button>
+        <button class="chip" data-q="Vũ Thành An">Vũ Thành An</button>
+        <button class="chip" data-q="Anh Bằng">Anh Bằng</button>
+        <button class="chip" data-q="Nhạc trẻ Việt hay nhất">Nhạc trẻ</button>
+        <button class="chip" data-q="English acoustic chill">Nhạc ngoại</button>
+        <button class="chip" data-local="1">Kho MP3 Mac</button>
+      </div>
+      <div class="trackList" id="trackList">
+        <div class="mpSub" style="padding:12px 4px;">Nhập tên bài hoặc bấm gợi ý phía trên để tìm nhạc.</div>
+      </div>
+    </div>
+  </div>
+  <audio id="musicAudio" preload="none"></audio>
+
+  <div id="knowledgeModal">
+    <div class="musicCard">
+      <div class="musicHead">
+        <h3>🧠 Kho tri thức tự học trên mạng</h3>
+        <button class="mpBtn" id="btnCloseKb" title="Đóng">✕</button>
+      </div>
+      <div class="searchRow">
+        <input class="searchInput" id="kbTopicInput" type="text" placeholder="Nhập chủ đề muốn Bờm tự học trên mạng..." />
+        <button class="btn primary" id="btnKbLearn" style="padding:9px 14px;">Học ngay</button>
+      </div>
+      <div class="kbMetaRow">
+        <span id="kbStatsText">Đang tải kho kiến thức...</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="chip" id="btnKbTabLearned" style="border-color:rgba(56,232,255,0.6);color:#38e8ff;">🧠 Tự học</button>
+          <button class="chip" id="btnKbTabBase">📚 Kho gốc (16)</button>
+          <button class="chip" id="btnKbAutoToggle">Tự học mỗi ngày: Bật</button>
+          <button class="chip" id="btnKbAutoNow">🎲 Tự học 1 bài ngay</button>
+        </div>
+      </div>
+      <div class="trackList" id="kbList">
+        <div class="mpSub" style="padding:12px 4px;">Chưa có bài tự học nào. Nhập chủ đề phía trên hoặc bảo Bờm "tự học về ...".</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="camPreviewWrap" title="Chạm để đổi camera trước/sau">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <span id="camBadge">Sau</span>
+  </div>
+
+  <div id="activationBox">
+    <div class="card">
+      <h2>Kích hoạt thiết bị trên xiaozhi.me</h2>
+      <p>Mở <strong>xiaozhi.me</strong> → chọn Tác nhân → bấm <strong>Thêm thiết bị</strong> và nhập mã 6 số bên dưới:</p>
+      <div class="codeBig" id="actCode">------</div>
+      <div class="btnRow">
+        <button class="btn secondary" id="btnCopyCode">Sao chép mã</button>
+        <a class="btn secondary" href="https://xiaozhi.me" target="_blank" style="text-decoration:none;">Mở xiaozhi.me</a>
+        <button class="btn primary" id="btnCheckAct">Đã nhập → Kết nối</button>
+      </div>
+      <div class="btnRow" style="margin-top:8px;">
+        <button class="btn secondary" id="btnCloseAct" style="padding:7px 14px;font-size:12px;">Đóng</button>
+      </div>
+      <div class="macText" id="macInfo">MAC: --</div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ===== THEMES & PREFS =====
+  const THEMES = [
+    { id: 'cyan',  name: 'Xanh Xiaozhi', color: '#38e8ff' },
+    { id: 'mint',  name: 'Xanh Ngọc',    color: '#34d399' },
+    { id: 'amber', name: 'Vàng Ấm',      color: '#fbbf24' },
+    { id: 'pink',  name: 'Hồng Neon',    color: '#f472b6' },
+    { id: 'red',   name: 'Đỏ Cyber',     color: '#fb7185' },
+  ];
+  const EYE_STYLES = [
+    { id: 'rounded', name: 'Bo tròn' },
+    { id: 'round',   name: 'Mắt tròn' },
+    { id: 'pixel',   name: 'LED Pixel' },
+  ];
+
+  const prefs = {
+    themeIdx: Number(localStorage.getItem('xz_theme') || 0) % THEMES.length,
+    styleIdx: Number(localStorage.getItem('xz_style') || 0) % EYE_STYLES.length,
+    showClock: localStorage.getItem('xz_clock') !== '0',
+    nightMode: localStorage.getItem('xz_night') === '1',
+    wakeWord: localStorage.getItem('xz_wake') !== '0',
+  };
+  if (prefs.nightMode) document.body.classList.add('night');
+
+  // ===== STATE =====
+  const state = {
+    phase: 'sleep',      // sleep | connecting | idle | listening | speaking | error
+    emotion: 'sleepy',
+    mode: 'auto',        // auto | manual (PTT)
+    outSampleRate: 24000,
+    mac: '',
+    activationCode: '',
+    micLevel: 0,
+    spkLevel: 0,
+    isHolding: false,
+  };
+
+  let ws = null;
+  let audioCtx = null;
+  let micStream = null;
+  let micProc = null;
+  let micSrc = null;
+  let nextPlayTime = 0;
+  let isFirstAudioChunk = true;
+  let activeSources = [];
+  let wakeLock = null;
+  let subTimer = null;
+  let standbySleepTimer = null;
+  let vadCooldownUntil = 0;
+  let wantAwake = false;
+  let wsReconnectTimer = null;
+  let ttsStopTimer = null;
+
+  // DOM
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('eyesCanvas');
+  const ctx = canvas.getContext('2d');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const subtitle = document.getElementById('subtitle');
+  const hint = document.getElementById('hint');
+  const controls = document.getElementById('controls');
+  const clockOverlay = document.getElementById('clockOverlay');
+  const clockTimeEl = document.getElementById('clockTime');
+  const clockDateEl = document.getElementById('clockDate');
+  const btnWake = document.getElementById('btnWake');
+  const btnMode = document.getElementById('btnMode');
+  const btnMusic = document.getElementById('btnMusic');
+  const btnKnowledge = document.getElementById('btnKnowledge');
+  const btnCam = document.getElementById('btnCam');
+  const btnFlipCam = document.getElementById('btnFlipCam');
+  const btnWatch = document.getElementById('btnWatch');
+  const btnSleep = document.getElementById('btnSleep');
+  const btnColor = document.getElementById('btnColor');
+  const btnStyle = document.getElementById('btnStyle');
+  const btnClock = document.getElementById('btnClock');
+  const btnNight = document.getElementById('btnNight');
+  const btnCode = document.getElementById('btnCode');
+  const btnFull = document.getElementById('btnFull');
+  const activationBox = document.getElementById('activationBox');
+  const actCodeEl = document.getElementById('actCode');
+  const macInfoEl = document.getElementById('macInfo');
+  const musicAudio = document.getElementById('musicAudio');
+  const miniPlayer = document.getElementById('miniPlayer');
+  const mpToggle = document.getElementById('mpToggle');
+  const mpTitle = document.getElementById('mpTitle');
+  const mpSub = document.getElementById('mpSub');
+  const mpOpenDrawer = document.getElementById('mpOpenDrawer');
+  const mpNext = document.getElementById('mpNext');
+  const mpStop = document.getElementById('mpStop');
+  const musicModal = document.getElementById('musicModal');
+  const btnCloseMusic = document.getElementById('btnCloseMusic');
+  const musicQuery = document.getElementById('musicQuery');
+  const btnSearchMusic = document.getElementById('btnSearchMusic');
+  const musicChips = document.getElementById('musicChips');
+  const trackList = document.getElementById('trackList');
+  const camPreviewWrap = document.getElementById('camPreviewWrap');
+  const camVideo = document.getElementById('camVideo');
+  const camBadge = document.getElementById('camBadge');
+  const knowledgeModal = document.getElementById('knowledgeModal');
+  const btnCloseKb = document.getElementById('btnCloseKb');
+  const kbTopicInput = document.getElementById('kbTopicInput');
+  const btnKbLearn = document.getElementById('btnKbLearn');
+  const kbStatsText = document.getElementById('kbStatsText');
+  const btnKbAutoToggle = document.getElementById('btnKbAutoToggle');
+  const btnKbAutoNow = document.getElementById('btnKbAutoNow');
+  const btnKbTabLearned = document.getElementById('btnKbTabLearned');
+  const btnKbTabBase = document.getElementById('btnKbTabBase');
+  const kbList = document.getElementById('kbList');
+
+  // ===== CAMERA & AMBIENT AWARENESS =====
+  let camStream = null;
+  let camFacing = localStorage.getItem('xz_cam_facing') || 'environment';
+  let watchEnabled = false;
+  let watchTimer = null;
+  let prevMotionData = null;
+  let lastMotionAt = 0;
+  const motionCanvas = document.createElement('canvas');
+  motionCanvas.width = 64;
+  motionCanvas.height = 48;
+  const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+
+  function updateCamBadge() {
+    const label = camFacing === 'user' ? 'Trước' : 'Sau';
+    camBadge.textContent = label;
+    btnFlipCam.textContent = '🔄 ' + label;
+  }
+  updateCamBadge();
+
+  async function startCameraStream() {
+    if (camStream) return camStream;
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: camFacing, width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+    camVideo.srcObject = camStream;
+    await new Promise(res => {
+      if (camVideo.readyState >= 2) return res();
+      camVideo.onloadedmetadata = () => res();
+      setTimeout(res, 700);
+    });
+    await camVideo.play().catch(() => {});
+    return camStream;
+  }
+
+  function stopCameraStream() {
+    if (camStream) {
+      try { camStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      camStream = null;
+    }
+    camVideo.srcObject = null;
+    camPreviewWrap.classList.remove('show');
+    prevMotionData = null;
+  }
+
+  async function captureJpegBase64() {
+    const hadStream = !!camStream;
+    await startCameraStream();
+    if (!hadStream) await new Promise(r => setTimeout(r, 350));
+    const c = document.createElement('canvas');
+    const vw = camVideo.videoWidth || 640;
+    const vh = camVideo.videoHeight || 480;
+    const scale = Math.min(1, 640 / Math.max(vw, vh));
+    c.width = Math.round(vw * scale);
+    c.height = Math.round(vh * scale);
+    c.getContext('2d').drawImage(camVideo, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', 0.78);
+    if (!hadStream && !watchEnabled) stopCameraStream();
+    return dataUrl.split(',')[1] || '';
+  }
+
+  function checkMotionTick() {
+    if (!watchEnabled || !camStream || camVideo.readyState < 2) return;
+    motionCtx.drawImage(camVideo, 0, 0, 64, 48);
+    const frame = motionCtx.getImageData(0, 0, 64, 48).data;
+    if (prevMotionData) {
+      let changed = 0;
+      const total = 64 * 48;
+      for (let i = 0; i < frame.length; i += 4) {
+        const diff = Math.abs(frame[i] - prevMotionData[i])
+                   + Math.abs(frame[i + 1] - prevMotionData[i + 1])
+                   + Math.abs(frame[i + 2] - prevMotionData[i + 2]);
+        if (diff > 75) changed++;
+      }
+      const ratio = changed / total;
+      const now = Date.now();
+      if (ratio > 0.12 && now - lastMotionAt > 25000) {
+        lastMotionAt = now;
+        if (state.phase === 'sleep') {
+          state.emotion = 'surprised';
+          playWakeChime();
+          showSubtitle('👁 Phát hiện chuyển động trước mặt!', 4000);
+        }
+      }
+    }
+    prevMotionData = new Uint8ClampedArray(frame);
+  }
+
+  async function toggleWatchMode() {
+    watchEnabled = !watchEnabled;
+    btnWatch.classList.toggle('on', watchEnabled);
+    if (watchEnabled) {
+      try {
+        await startCameraStream();
+        camPreviewWrap.classList.add('show');
+        prevMotionData = null;
+        watchTimer = setInterval(checkMotionTick, 600);
+        showSubtitle('👁 Đã bật chế độ quan sát xung quanh (chạm khung nhỏ để đổi cam trước/sau)', 4000);
+      } catch (e) {
+        watchEnabled = false;
+        btnWatch.classList.remove('on');
+        showSubtitle('Chưa cấp quyền Camera trên S25!', 4500);
+      }
+    } else {
+      clearInterval(watchTimer);
+      watchTimer = null;
+      stopCameraStream();
+      showSubtitle('Đã tắt chế độ quan sát', 2500);
+    }
+  }
+
+  async function flipCamera() {
+    camFacing = camFacing === 'environment' ? 'user' : 'environment';
+    localStorage.setItem('xz_cam_facing', camFacing);
+    updateCamBadge();
+    if (watchEnabled) {
+      stopCameraStream();
+      await startCameraStream();
+      camPreviewWrap.classList.add('show');
+    }
+    showSubtitle('Camera: ' + (camFacing === 'user' ? 'Trước' : 'Sau'), 2000);
+  }
+
+  camPreviewWrap.addEventListener('click', (e) => { e.stopPropagation(); flipCamera(); });
+  btnFlipCam.addEventListener('click', (e) => { e.stopPropagation(); flashControls(); flipCamera(); });
+
+  btnWatch.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    toggleWatchMode();
+  });
+
+  btnCam.addEventListener('click', async (e) => {
+    e.stopPropagation(); flashControls();
+    showSubtitle('📷 Đang nhìn trước mặt...', 6000);
+    state.emotion = 'thinking';
+    try {
+      const b64 = await captureJpegBase64();
+      const r = await fetch('/api/camera/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_b64: b64, prompt: 'Mô tả ngắn gọn những gì đang có trước mặt.' }),
+      });
+      const d = await r.json();
+      if (d.ok && d.text) {
+        state.emotion = 'happy';
+        showSubtitle('👁 ' + d.text, 12000);
+      } else {
+        state.emotion = 'confused';
+        showSubtitle(d.error || 'Chưa phân tích được ảnh.', 6000);
+      }
+    } catch (err) {
+      state.emotion = 'confused';
+      showSubtitle('Lỗi camera: ' + (err.message || err), 5000);
+    }
+  });
+
+  // ===== MUSIC PLAYER =====
+  const musicState = {
+    playlist: [],
+    index: -1,
+    current: null,
+    pausedByVoice: false,
+    userPaused: false,
+  };
+
+  function fmtDur(sec) {
+    if (!sec || sec <= 0) return '';
+    const m = Math.floor(sec / 60);
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateMiniPlayerUI() {
+    if (!musicState.current) {
+      miniPlayer.classList.remove('show');
+      document.body.classList.remove('music-playing');
+      btnMusic.classList.remove('on');
+      return;
+    }
+    miniPlayer.classList.add('show');
+    document.body.classList.add('music-playing');
+    btnMusic.classList.add('on');
+    mpTitle.textContent = musicState.current.title || 'Đang phát nhạc';
+    const dur = fmtDur(musicState.current.duration);
+    mpSub.textContent = (musicState.current.artist || 'YouTube') + (dur ? ' · ' + dur : '');
+    mpToggle.textContent = musicAudio.paused ? '▶' : '⏸';
+  }
+
+  function renderTrackList(items) {
+    if (!items || !items.length) {
+      trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Không tìm thấy bài phù hợp.</div>';
+      return;
+    }
+    trackList.innerHTML = '';
+    items.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.className = 'trackItem' + (musicState.current && musicState.current.id === it.id ? ' active' : '');
+      const left = document.createElement('div');
+      left.style.minWidth = '0';
+      const nm = document.createElement('div');
+      nm.className = 'trackName';
+      nm.textContent = it.title || it.id;
+      const mt = document.createElement('div');
+      mt.className = 'trackMeta';
+      const dur = fmtDur(it.duration);
+      mt.textContent = (it.artist || '') + (dur ? ' · ' + dur : '');
+      left.appendChild(nm);
+      left.appendChild(mt);
+      const tag = document.createElement('span');
+      tag.className = 'trackTag' + (it.source === 'local' ? ' local' : '');
+      tag.textContent = it.source === 'local' ? 'MP3' : 'YT';
+      row.appendChild(left);
+      row.appendChild(tag);
+      row.addEventListener('click', () => {
+        playMusicItem(it, items, idx);
+        musicModal.classList.remove('show');
+      });
+      trackList.appendChild(row);
+    });
+  }
+
+  async function playMusicItem(item, list = null, idx = 0) {
+    if (!item || !item.stream_url) return;
+    if (list) {
+      musicState.playlist = list;
+      musicState.index = idx;
+    }
+    musicState.current = item;
+    musicState.pausedByVoice = false;
+    musicState.userPaused = false;
+    musicAudio.src = item.stream_url;
+    musicAudio.volume = 0.9;
+    updateMiniPlayerUI();
+    try {
+      await musicAudio.play();
+      updateMiniPlayerUI();
+      showSubtitle('🎵 ' + item.title, 4500);
+    } catch (e) {
+      showSubtitle('Chạm ▶ để phát nhạc: ' + (item.title || ''), 5000);
+      updateMiniPlayerUI();
+    }
+  }
+
+  function pauseMusicForVoice() {
+    if (!musicAudio.paused && musicState.current) {
+      musicState.pausedByVoice = true;
+      musicAudio.pause();
+      updateMiniPlayerUI();
+    }
+  }
+
+  function resumeMusicAfterVoice() {
+    if (musicState.pausedByVoice && !musicState.userPaused && musicState.current) {
+      musicState.pausedByVoice = false;
+      musicAudio.play().then(updateMiniPlayerUI).catch(() => {});
+    }
+  }
+
+  function stopMusic() {
+    musicAudio.pause();
+    musicAudio.removeAttribute('src');
+    musicAudio.load();
+    musicState.current = null;
+    musicState.pausedByVoice = false;
+    musicState.userPaused = false;
+    updateMiniPlayerUI();
+  }
+
+  function nextMusic() {
+    if (!musicState.playlist.length) return;
+    const nxt = (musicState.index + 1) % musicState.playlist.length;
+    playMusicItem(musicState.playlist[nxt], musicState.playlist, nxt);
+  }
+
+  async function searchMusic(q) {
+    trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Đang tìm bài hát...</div>';
+    try {
+      const r = await fetch('/api/music/search?q=' + encodeURIComponent(q || ''));
+      const d = await r.json();
+      if (d.ok) {
+        renderTrackList(d.items || []);
+      } else {
+        trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Lỗi tìm nhạc.</div>';
+      }
+    } catch (e) {
+      trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Không kết nối được máy chủ nhạc.</div>';
+    }
+  }
+
+  async function loadLocalMusic() {
+    trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Đang đọc kho MP3 trên Mac...</div>';
+    try {
+      const r = await fetch('/api/music/list');
+      const d = await r.json();
+      const items = d.items || [];
+      if (!items.length) {
+        trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Thư mục xiaozhi-s25/music/ trên Mac hiện chưa có file MP3 nào.</div>';
+      } else {
+        renderTrackList(items);
+      }
+    } catch (_) {
+      trackList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Lỗi đọc kho MP3.</div>';
+    }
+  }
+
+  musicAudio.addEventListener('play', updateMiniPlayerUI);
+  musicAudio.addEventListener('pause', updateMiniPlayerUI);
+  musicAudio.addEventListener('ended', nextMusic);
+  musicAudio.addEventListener('error', () => {
+    showSubtitle('Không phát được bài này, đang thử bài tiếp theo...', 3500);
+    if (musicState.playlist.length > 1) setTimeout(nextMusic, 800);
+  });
+
+  btnMusic.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    musicModal.classList.add('show');
+    if (trackList.children.length <= 1) loadLocalMusic();
+  });
+  btnCloseMusic.addEventListener('click', (e) => { e.stopPropagation(); musicModal.classList.remove('show'); });
+  musicModal.addEventListener('click', (e) => { if (e.target === musicModal) musicModal.classList.remove('show'); });
+  btnSearchMusic.addEventListener('click', () => searchMusic(musicQuery.value));
+  musicQuery.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchMusic(musicQuery.value); });
+  musicChips.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    if (chip.dataset.local) {
+      loadLocalMusic();
+    } else if (chip.dataset.q) {
+      musicQuery.value = chip.dataset.q;
+      searchMusic(chip.dataset.q);
+    }
+  });
+  mpToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!musicState.current) return;
+    if (musicAudio.paused) {
+      musicState.userPaused = false;
+      musicState.pausedByVoice = false;
+      musicAudio.play().then(updateMiniPlayerUI).catch(() => {});
+    } else {
+      musicState.userPaused = true;
+      musicAudio.pause();
+      updateMiniPlayerUI();
+    }
+  });
+  mpNext.addEventListener('click', (e) => { e.stopPropagation(); nextMusic(); });
+  mpStop.addEventListener('click', (e) => { e.stopPropagation(); stopMusic(); });
+  mpOpenDrawer.addEventListener('click', (e) => { e.stopPropagation(); musicModal.classList.add('show'); });
+
+  // ===== CLOCK =====
+  const DAYS_VI = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  function updateClock() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    clockTimeEl.textContent = `${hh}:${mm}`;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    clockDateEl.textContent = `${DAYS_VI[d.getDay()]}, ${dd}/${mo}`;
+    const shouldShow = prefs.showClock && state.phase === 'sleep';
+    clockOverlay.classList.toggle('show', shouldShow);
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  function setStatus(phase, text, dotClass) {
+    state.phase = phase;
+    statusText.textContent = text;
+    statusDot.className = 'dot ' + (dotClass || '');
+    updateClock();
+    if (phase === 'listening') {
+      hint.textContent = state.mode === 'auto' ? 'Đang nghe... (chạm để dừng)' : 'Đang giữ để nói...';
+    } else if (phase === 'speaking') {
+      hint.textContent = 'Đang trả lời... (chạm để ngắt lời)';
+    } else if (phase === 'idle') {
+      hint.textContent = state.mode === 'auto' ? 'Chạm vào mắt để nói chuyện' : 'Nhấn giữ màn hình để nói';
+    } else if (phase === 'sleep') {
+      hint.textContent = (prefs.wakeWord && wakeActive)
+        ? 'Gọi "Tiểu Trí ơi" hoặc chạm vào mắt để đánh thức'
+        : 'Chạm vào mắt robot để đánh thức';
+    } else {
+      hint.textContent = '';
+    }
+  }
+
+  function showSubtitle(text, autoHideMs = 7000) {
+    clearTimeout(subTimer);
+    if (!text) {
+      subtitle.classList.remove('show');
+      return;
+    }
+    subtitle.textContent = text;
+    subtitle.classList.add('show');
+    if (autoHideMs > 0) {
+      subTimer = setTimeout(() => subtitle.classList.remove('show'), autoHideMs);
+    }
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (wantAwake || state.phase !== 'sleep')) {
+      requestWakeLock();
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+  });
+
+  // ===== AUDIO ENGINE (Tối ưu Safari iOS / iPhone 11) =====
+  let iosAudioUnlocked = false;
+  function unlockIosAudio() {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      if (!iosAudioUnlocked) {
+        const buf = audioCtx.createBuffer(1, 1, 22050);
+        const s = audioCtx.createBufferSource();
+        s.buffer = buf;
+        s.connect(audioCtx.destination);
+        s.start(0);
+        iosAudioUnlocked = true;
+      }
+    } catch (_) {}
+  }
+
+  async function initAudio() {
+    unlockIosAudio();
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+    if (!micStream) {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      const src = audioCtx.createMediaStreamSource(micStream);
+      const micGain = audioCtx.createGain();
+      micGain.gain.value = 2.4;
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -12;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.15;
+      const proc = audioCtx.createScriptProcessor(2048, 1, 1);
+      const inSR = audioCtx.sampleRate;
+      const targetSR = 16000;
+      let leftover = new Float32Array(0);
+      let vadHitFrames = 0;
+      let lastVoiceAt = 0;
+
+      proc.onaudioprocess = (ev) => {
+        const input = ev.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+        const rms = Math.sqrt(sum / input.length);
+        state.micLevel = state.micLevel * 0.6 + Math.min(1, rms * 9) * 0.4;
+
+        if (state.phase === 'idle' && state.mode === 'auto' && musicAudio.paused && performance.now() > vadCooldownUntil) {
+          if (rms > 0.032) {
+            vadHitFrames++;
+            if (vadHitFrames >= 2) {
+              vadHitFrames = 0;
+              clearTimeout(standbySleepTimer);
+              standbySleepTimer = null;
+              vadCooldownUntil = performance.now() + 2000;
+              lastVoiceAt = performance.now();
+              connectBridge(true);
+              return;
+            }
+          } else {
+            vadHitFrames = 0;
+          }
+        } else {
+          vadHitFrames = 0;
+        }
+        if (state.phase !== 'listening' || !ws || ws.readyState !== WebSocket.OPEN) {
+          leftover = new Float32Array(0);
+          return;
+        }
+        const nowMs = performance.now();
+        if (rms >= 0.006) lastVoiceAt = nowMs;
+        const gateClosed = (nowMs - lastVoiceAt) > 900;
+
+        const combined = new Float32Array(leftover.length + input.length);
+        combined.set(leftover, 0);
+        combined.set(input, leftover.length);
+        const ratio = inSR / targetSR;
+        const outLen = Math.floor(combined.length / ratio);
+        const consumed = Math.floor(outLen * ratio);
+        leftover = combined.slice(consumed);
+
+        if (outLen <= 0) return;
+        const int16 = new Int16Array(outLen);
+        if (!gateClosed) {
+          for (let i = 0; i < outLen; i++) {
+            const idx = Math.floor(i * ratio);
+            const s = Math.max(-1, Math.min(1, combined[idx]));
+            int16[i] = s < 0 ? s * 32768 : s * 32767;
+          }
+        }
+        ws.send(int16.buffer);
+      };
+
+      const mute = audioCtx.createGain();
+      mute.gain.value = 0;
+      src.connect(micGain);
+      micGain.connect(compressor);
+      compressor.connect(proc);
+      proc.connect(mute);
+      mute.connect(audioCtx.destination);
+      micSrc = src;
+      micProc = proc;
+    }
+  }
+
+  function releaseMic() {
+    if (micProc) { try { micProc.disconnect(); } catch (_) {} micProc = null; }
+    if (micSrc) { try { micSrc.disconnect(); } catch (_) {} micSrc = null; }
+    if (micStream) {
+      try { micStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      micStream = null;
+    }
+    state.micLevel = 0;
+  }
+
+  let pcmQueue = [];
+  let pcmFlushTimer = null;
+
+  function flushPcmQueue() {
+    clearTimeout(pcmFlushTimer);
+    pcmFlushTimer = null;
+    if (!audioCtx || pcmQueue.length === 0) {
+      pcmQueue = [];
+      return;
+    }
+    let totalLen = 0;
+    for (const arr of pcmQueue) totalLen += arr.length;
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const arr of pcmQueue) {
+      merged.set(arr, offset);
+      offset += arr.length;
+    }
+    pcmQueue = [];
+
+    const buf = audioCtx.createBuffer(1, merged.length, state.outSampleRate);
+    buf.getChannelData(0).set(merged);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+
+    const now = audioCtx.currentTime;
+    if (nextPlayTime < now) {
+      // Làm mượt 2ms đầu đoạn để triệt tiếng tách/khực khi bắt đầu hoặc hồi phục sau hụt mạng
+      const fadeSamples = Math.min(Math.floor(state.outSampleRate * 0.002), merged.length);
+      for (let i = 0; i < fadeSamples; i++) {
+        merged[i] *= i / fadeSamples;
+      }
+      buf.getChannelData(0).set(merged);
+      nextPlayTime = now + (isFirstAudioChunk ? 0.14 : 0.03);
+    }
+    isFirstAudioChunk = false;
+    src.start(nextPlayTime);
+    nextPlayTime += buf.duration;
+    activeSources.push(src);
+    src.onended = () => {
+      activeSources = activeSources.filter(x => x !== src);
+      if (activeSources.length === 0) state.spkLevel *= 0.2;
+    };
+  }
+
+  function stopPlayback() {
+    clearTimeout(pcmFlushTimer);
+    pcmFlushTimer = null;
+    pcmQueue = [];
+    for (const s of activeSources) {
+      try { s.stop(); } catch (_) {}
+    }
+    activeSources = [];
+    if (audioCtx) nextPlayTime = audioCtx.currentTime;
+    isFirstAudioChunk = true;
+    state.spkLevel = 0;
+  }
+
+  function playPcmChunk(arrayBuffer) {
+    if (!audioCtx) return;
+    const int16 = new Int16Array(arrayBuffer);
+    if (int16.length === 0) return;
+    const float32 = new Float32Array(int16.length);
+    let sum = 0;
+    for (let i = 0; i < int16.length; i++) {
+      const v = int16[i] / 32768;
+      float32[i] = v;
+      sum += v * v;
+    }
+    const rms = Math.sqrt(sum / int16.length);
+    state.spkLevel = state.spkLevel * 0.5 + Math.min(1, rms * 6) * 0.5;
+
+    pcmQueue.push(float32);
+    const batchTarget = isFirstAudioChunk ? 6 : 5;
+    const flushDelayMs = isFirstAudioChunk ? 280 : 180;
+    if (pcmQueue.length >= batchTarget) {
+      flushPcmQueue();
+    } else if (!pcmFlushTimer) {
+      pcmFlushTimer = setTimeout(flushPcmQueue, flushDelayMs);
+    }
+  }
+
+  // ===== WAKE WORD (Web Speech API) =====
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let wakeRec = null;
+  let wakeActive = false;
+  let wakeRestartTimer = null;
+  let userActivatedOnce = false;
+
+  const WAKE_KEYWORDS = [
+    'tien si bom', 'tien sy bom', 'tien si bong', 'tien si', 'tien sy',
+    'bom oi', 'chu bom', 'bac bom', 'bo oi',
+    'tieu tri', 'tieu chi', 'hieu tri', 'kieu tri', 'dieu tri', 'tieu ly', 'trieu tri',
+    'xiaozhi', 'xiao zhi', 'siao chi', 'hey xiaozhi',
+    'robot', 'ro bot', 'tro ly', 'day di', 'mo mat', 'alo'
+  ];
+
+  function normalizeVi(str) {
+    return (str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function playWakeChime() {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [660, 990].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.08);
+        gain.gain.setValueAtTime(0.001, now + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.08);
+        osc.stop(now + i * 0.08 + 0.18);
+      });
+    } catch (_) {}
+  }
+
+  function updateWakeUI() {
+    btnWake.classList.toggle('on', prefs.wakeWord && !!SpeechRec);
+    btnWake.textContent = (prefs.wakeWord && !!SpeechRec) ? '🗣 Gọi tên: Bật' : '🗣 Gọi tên: Tắt';
+  }
+  updateWakeUI();
+
+  function stopWakeListener() {
+    clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = null;
+    wakeActive = false;
+    if (wakeRec) {
+      try {
+        wakeRec.onend = null;
+        wakeRec.onerror = null;
+        wakeRec.onresult = null;
+        wakeRec.stop();
+      } catch (_) {}
+      wakeRec = null;
+    }
+  }
+
+  function startWakeListener() {
+    if (!SpeechRec || !prefs.wakeWord || state.phase !== 'sleep') return;
+    if (wakeActive) return;
+    // Nhả hẳn mic WebAudio để tránh xung đột với Google Speech trên Android
+    releaseMic();
+    stopWakeListener();
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'vi-VN';
+      rec.continuous = false; // Ổn định hơn trên Chrome Android
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+
+      rec.onstart = () => {
+        wakeActive = true;
+        if (state.phase === 'sleep') {
+          statusText.textContent = 'Đang chờ gọi "Bờm"...';
+          hint.textContent = 'Gọi "Bờm", "Tiến sĩ Bờm", "Dậy đi" hoặc chạm mắt';
+        }
+      };
+
+      rec.onresult = async (ev) => {
+        if (state.phase !== 'sleep') return;
+        let lastHeard = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          for (let j = 0; j < res.length; j++) {
+            const raw = res[j].transcript || '';
+            if (j === 0 && raw) lastHeard = raw;
+            const norm = normalizeVi(raw);
+            if (WAKE_KEYWORDS.some(k => norm.includes(k)) || /\bbom\b/.test(norm)) {
+              setStatus('connecting', 'Đang đánh thức...', 'idle');
+              state.emotion = 'thinking';
+              stopWakeListener();
+              playWakeChime();
+              showSubtitle('Đã nghe: "' + raw.trim() + '"', 2000);
+              await requestWakeLock();
+              // Chờ 320ms để Android nhả hẳn mic từ SpeechRecognition trước khi mở WebAudio mic
+              await new Promise(r => setTimeout(r, 320));
+              try {
+                await initAudio();
+                connectBridge(true);
+              } catch (err1) {
+                await new Promise(r => setTimeout(r, 400));
+                try {
+                  await initAudio();
+                  connectBridge(true);
+                } catch (err2) {
+                  setStatus('error', 'Lỗi mở Micro khi đánh thức!', 'error');
+                  showSubtitle('Lỗi Micro: ' + (err2 && err2.message ? err2.message : err2), 6000);
+                }
+              }
+              return;
+            }
+          }
+        }
+        if (lastHeard && state.phase === 'sleep') {
+          hint.textContent = 'Nghe thấy: "' + lastHeard.trim() + '" (gọi "Bờm" / "Tiến sĩ Bờm")';
+        }
+      };
+
+      rec.onerror = (ev) => {
+        wakeActive = false;
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          prefs.wakeWord = false;
+          updateWakeUI();
+          showSubtitle('Trình duyệt chưa cấp quyền Micro cho gọi tên.', 4000);
+          return;
+        }
+        if (prefs.wakeWord && state.phase === 'sleep') {
+          clearTimeout(wakeRestartTimer);
+          wakeRestartTimer = setTimeout(startWakeListener, ev.error === 'no-speech' ? 250 : 900);
+        }
+      };
+
+      rec.onend = () => {
+        wakeActive = false;
+        if (prefs.wakeWord && state.phase === 'sleep' && userActivatedOnce) {
+          clearTimeout(wakeRestartTimer);
+          wakeRestartTimer = setTimeout(startWakeListener, 250);
+        }
+      };
+
+      wakeRec = rec;
+      rec.start();
+    } catch (_) {
+      wakeActive = false;
+    }
+  }
+
+  function enterSleep() {
+    wantAwake = false;
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+    clearTimeout(ttsStopTimer);
+    ttsStopTimer = null;
+    clearTimeout(standbySleepTimer);
+    standbySleepTimer = null;
+    stopPlayback();
+    releaseMic();
+    setStatus('sleep', 'Chạm mắt để đánh thức', '');
+    state.emotion = 'sleepy';
+    resumeMusicAfterVoice();
+    if (prefs.wakeWord && userActivatedOnce) {
+      setTimeout(startWakeListener, 400);
+    }
+  }
+
+  function enterStandbyIdle() {
+    clearTimeout(ttsStopTimer);
+    ttsStopTimer = null;
+    clearTimeout(standbySleepTimer);
+    standbySleepTimer = null;
+    stopPlayback();
+    setStatus('idle', 'Đang thức chờ anh nói...', 'idle');
+    state.emotion = 'neutral';
+    hint.textContent = 'Đang thức liên tục — nói bất cứ lúc nào (bấm 😴 để cho ngủ)';
+    vadCooldownUntil = performance.now() + 900;
+    resumeMusicAfterVoice();
+  }
+
+  // ===== WEBSOCKET BRIDGE =====
+  function connectBridge(autoListen = true) {
+    wantAwake = true;
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+    clearTimeout(standbySleepTimer);
+    standbySleepTimer = null;
+    stopWakeListener();
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      if (ws.readyState === WebSocket.OPEN && autoListen) startListening();
+      return;
+    }
+    setStatus('connecting', 'Đang kết nối Xiaozhi...', 'idle');
+    state.emotion = 'thinking';
+
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = () => ws.send(JSON.stringify({ action: 'connect' }));
+
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        playPcmChunk(ev.data);
+        return;
+      }
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+      if (msg.type === 'ota') {
+        state.mac = msg.mac || '';
+        macInfoEl.textContent = 'MAC: ' + state.mac;
+        if (msg.activation && msg.activation.code) {
+          state.activationCode = msg.activation.code;
+          actCodeEl.textContent = msg.activation.code;
+          activationBox.classList.add('show');
+        } else {
+          state.activationCode = '';
+          activationBox.classList.remove('show');
+        }
+      } else if (msg.type === 'ready') {
+        state.outSampleRate = msg.out_sample_rate || 24000;
+        if (msg.activation && msg.activation.code) {
+          setStatus('idle', 'Chờ nhập mã ' + msg.activation.code + ' trên xiaozhi.me', 'idle');
+          state.emotion = 'surprised';
+        } else {
+          setStatus('idle', 'Đã kết nối Xiaozhi', 'idle');
+          state.emotion = 'happy';
+          if (autoListen && state.mode === 'auto') startListening();
+        }
+      } else if (msg.type === 'xiaozhi') {
+        handleXiaozhiEvent(msg.data || {});
+      } else if (msg.type === 'hallucination_suppressed') {
+        if (wantAwake && state.mode === 'auto' && ws && ws.readyState === WebSocket.OPEN) {
+          setTimeout(() => {
+            if (wantAwake && state.mode === 'auto' && state.phase !== 'speaking' && ws && ws.readyState === WebSocket.OPEN) {
+              startListening();
+            }
+          }, 350);
+        }
+      } else if (msg.type === 'music_control') {
+        const act = msg.action;
+        if (act === 'play' && msg.item) {
+          const list = msg.playlist || [msg.item];
+          playMusicItem(msg.item, list, 0);
+        } else if (act === 'pause') {
+          musicState.userPaused = true;
+          musicAudio.pause();
+          updateMiniPlayerUI();
+        } else if (act === 'resume') {
+          musicState.userPaused = false;
+          musicState.pausedByVoice = false;
+          musicAudio.play().then(updateMiniPlayerUI).catch(() => {});
+        } else if (act === 'stop') {
+          stopMusic();
+        } else if (act === 'next') {
+          nextMusic();
+        }
+      } else if (msg.type === 'camera_capture') {
+        const reqId = msg.req_id || '';
+        captureJpegBase64().then((b64) => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: 'camera_frame', req_id: reqId, image_b64: b64 }));
+          }
+        }).catch((err) => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: 'camera_frame', req_id: reqId, error: String(err && err.message ? err.message : err) }));
+          }
+        });
+      } else if (msg.type === 'upstream_closed') {
+        clearTimeout(ttsStopTimer);
+        ttsStopTimer = null;
+        if (wantAwake && state.mode === 'auto' && micStream) {
+          enterStandbyIdle();
+        } else {
+          enterSleep();
+        }
+      } else if (msg.type === 'error') {
+        stopPlayback();
+        if (wantAwake && state.mode === 'auto' && micStream) {
+          showSubtitle('Lỗi tạm thời: ' + (msg.message || 'Đang chờ nói lại...'), 4500);
+          enterStandbyIdle();
+        } else {
+          setStatus('error', 'Lỗi: ' + (msg.message || 'Không rõ'), 'error');
+          state.emotion = 'confused';
+          showSubtitle('Lỗi kết nối: ' + (msg.message || ''), 8000);
+        }
+      }
+    };
+
+    ws.onclose = () => {
+      ws = null;
+      clearTimeout(ttsStopTimer);
+      ttsStopTimer = null;
+      stopPlayback();
+      if (wantAwake && state.mode === 'auto' && micStream) {
+        enterStandbyIdle();
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = setTimeout(() => {
+          if (wantAwake && !ws) connectBridge(false);
+        }, 2500);
+        return;
+      }
+      releaseMic();
+      if (state.phase !== 'error') {
+        setStatus('sleep', 'Chạm mắt để đánh thức', '');
+        state.emotion = 'sleepy';
+        if (prefs.wakeWord && userActivatedOnce) {
+          setTimeout(startWakeListener, 400);
+        }
+      }
+    };
+  }
+
+  function handleXiaozhiEvent(d) {
+    if (d.type === 'stt' && d.text) {
+      showSubtitle('Bạn: ' + d.text, 5000);
+    } else if (d.type === 'llm') {
+      if (d.emotion) state.emotion = d.emotion;
+      if (d.text) showSubtitle(d.text, 8000);
+    } else if (d.type === 'tts') {
+      if (d.state === 'start') {
+        clearTimeout(ttsStopTimer);
+        ttsStopTimer = null;
+        pauseMusicForVoice();
+        setStatus('speaking', 'Xiaozhi đang nói...', 'speaking');
+      } else if (d.state === 'sentence_start' && d.text) {
+        showSubtitle(d.text, 10000);
+      } else if (d.state === 'stop') {
+        flushPcmQueue();
+        const waitMs = audioCtx ? Math.max(150, (nextPlayTime - audioCtx.currentTime) * 1000 + 180) : 200;
+        clearTimeout(ttsStopTimer);
+        ttsStopTimer = setTimeout(() => {
+          ttsStopTimer = null;
+          if (state.phase !== 'speaking') return;
+          if (state.mode === 'auto' && ws && ws.readyState === WebSocket.OPEN) {
+            startListening();
+          } else {
+            setStatus('idle', 'Sẵn sàng', 'idle');
+            state.emotion = 'neutral';
+            resumeMusicAfterVoice();
+          }
+        }, waitMs);
+      }
+    }
+  }
+
+  function startListening() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      connectBridge(true);
+      return;
+    }
+    pauseMusicForVoice();
+    stopPlayback();
+    setStatus('listening', 'Đang nghe anh nói...', 'listening');
+    state.emotion = 'neutral';
+    ws.send(JSON.stringify({ action: 'listen_start', mode: state.mode }));
+  }
+
+  function stopListening() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: 'listen_stop' }));
+    }
+    setStatus('idle', 'Đang suy nghĩ...', 'idle');
+    state.emotion = 'thinking';
+  }
+
+  function abortSpeaking() {
+    stopPlayback();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: 'abort', reason: 'wake_word_detected' }));
+    }
+    setTimeout(() => startListening(), 120);
+  }
+
+  // ===== INTERACTIONS =====
+  function flashControls() {
+    controls.classList.add('active');
+    clearTimeout(flashControls._t);
+    flashControls._t = setTimeout(() => controls.classList.remove('active'), 4000);
+  }
+
+  async function handleStageTap() {
+    userActivatedOnce = true;
+    unlockIosAudio();
+    flashControls();
+    await requestWakeLock();
+    try {
+      await initAudio();
+    } catch (e) {
+      setStatus('error', 'Chưa cấp quyền Micro!', 'error');
+      showSubtitle('Anh vui lòng cho phép quyền Micro trên trình duyệt S25.', 8000);
+      return;
+    }
+    if (state.mode === 'manual') return;
+
+    if (state.phase === 'sleep' || state.phase === 'error') {
+      connectBridge(true);
+    } else if (state.phase === 'idle') {
+      startListening();
+    } else if (state.phase === 'speaking') {
+      abortSpeaking();
+    } else if (state.phase === 'listening') {
+      stopListening();
+    }
+  }
+
+  stage.addEventListener('click', () => {
+    if (state.mode === 'auto') handleStageTap();
+  });
+
+  stage.addEventListener('pointerdown', async () => {
+    if (state.mode !== 'manual') return;
+    flashControls();
+    state.isHolding = true;
+    await requestWakeLock();
+    try { await initAudio(); } catch (_) { return; }
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      connectBridge(false);
+      return;
+    }
+    if (state.phase === 'speaking') {
+      stopPlayback();
+      ws.send(JSON.stringify({ action: 'abort', reason: 'wake_word_detected' }));
+    }
+    startListening();
+  });
+
+  const endHold = () => {
+    if (state.mode !== 'manual' || !state.isHolding) return;
+    state.isHolding = false;
+    if (state.phase === 'listening') stopListening();
+  };
+  stage.addEventListener('pointerup', endHold);
+  stage.addEventListener('pointercancel', endHold);
+
+  btnWake.addEventListener('click', async (e) => {
+    e.stopPropagation(); flashControls();
+    userActivatedOnce = true;
+    if (!SpeechRec) {
+      showSubtitle('Trình duyệt này chưa hỗ trợ gọi tên (nên mở bằng Chrome).', 4500);
+      return;
+    }
+    prefs.wakeWord = !prefs.wakeWord;
+    localStorage.setItem('xz_wake', prefs.wakeWord ? '1' : '0');
+    updateWakeUI();
+    if (prefs.wakeWord) {
+      await requestWakeLock();
+      showSubtitle('Đã bật gọi đánh thức: "Tiểu Trí ơi" / "Hey Xiaozhi"', 3200);
+      if (state.phase === 'sleep') startWakeListener();
+    } else {
+      stopWakeListener();
+      showSubtitle('Đã tắt gọi đánh thức bằng giọng nói', 2500);
+      if (state.phase === 'sleep') setStatus('sleep', 'Chạm mắt để đánh thức', '');
+    }
+  });
+
+  btnMode.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    state.mode = state.mode === 'auto' ? 'manual' : 'auto';
+    btnMode.textContent = state.mode === 'auto' ? '🎙 Tự động' : '👆 Giữ nói';
+    showSubtitle(state.mode === 'auto' ? 'Chế độ Rảnh tay: chạm 1 lần để nói liên tục' : 'Chế độ Bộ đàm: nhấn giữ màn hình để nói', 3200);
+    setStatus(state.phase, statusText.textContent, statusDot.className.replace('dot ', ''));
+  });
+
+  btnSleep.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    wantAwake = false;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ action: 'disconnect' })); } catch (_) {}
+    }
+    enterSleep();
+    showSubtitle('Robot đã chuyển sang chế độ ngủ', 2500);
+  });
+
+  // ===== KNOWLEDGE AUTO-LEARN UI =====
+  let kbAutoEnabled = true;
+  let kbActiveTab = 'learned'; // learned | base
+  let kbCachedItems = [];
+  let kbCachedBase = [];
+
+  function escHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function updateKbTabsUI() {
+    const onStyle = 'border-color:rgba(56,232,255,0.65);color:#38e8ff;background:rgba(56,232,255,0.14);';
+    btnKbTabLearned.style.cssText = kbActiveTab === 'learned' ? onStyle : '';
+    btnKbTabBase.style.cssText = kbActiveTab === 'base' ? onStyle : '';
+    btnKbTabLearned.textContent = `🧠 Tự học (${kbCachedItems.length})`;
+    btnKbTabBase.textContent = `📚 Kho gốc (${kbCachedBase.length})`;
+  }
+
+  function renderKbList() {
+    updateKbTabsUI();
+    if (kbActiveTab === 'base') {
+      if (!kbCachedBase.length) {
+        kbList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Chưa có file kho gốc nào trên máy này.</div>';
+        return;
+      }
+      kbList.innerHTML = kbCachedBase.map((bf, idx) => `
+        <div class="kbItem" data-base-id="${escHtml(bf.id)}" style="cursor:pointer;">
+          <div class="kbItemHead">
+            <div>
+              <div class="kbItemTitle">${idx + 1}. ${escHtml(bf.title)}</div>
+              <div class="kbItemSub">${escHtml(bf.name)} · ${bf.size_kb} KB · Chạm để mở đọc</div>
+            </div>
+            <button class="chip" data-open-base="${escHtml(bf.id)}">Xem</button>
+          </div>
+          <div class="kbItemBody" id="baseBody_${escHtml(bf.id)}" style="display:none;max-height:220px;overflow-y:auto;"></div>
+        </div>
+      `).join('');
+      return;
+    }
+
+    if (!kbCachedItems.length) {
+      kbList.innerHTML = '<div class="mpSub" style="padding:12px 4px;">Chưa có bài tự học nào. Nhập chủ đề phía trên hoặc bấm "Tự học 1 bài ngay".</div>';
+      return;
+    }
+    kbList.innerHTML = kbCachedItems.map(it => {
+      const meta = [it.domain, it.updated_at || it.created_at, it.origin].filter(Boolean).join(' · ');
+      return `
+        <div class="kbItem" data-id="${escHtml(it.id)}">
+          <div class="kbItemHead">
+            <div>
+              <div class="kbItemTitle">${escHtml(it.topic)}</div>
+              <div class="kbItemSub">${escHtml(meta)}</div>
+            </div>
+            <button class="kbDelBtn" data-del="${escHtml(it.id)}">Xóa</button>
+          </div>
+          <div class="kbItemBody">${escHtml(it.summary)}</div>
+        </div>`;
+    }).join('');
+  }
+
+  async function loadKnowledgeList() {
+    kbStatsText.textContent = 'Đang tải kho kiến thức...';
+    try {
+      const r = await fetch('/api/knowledge/list');
+      const d = await r.json();
+      const al = d.auto_learn || {};
+      kbCachedItems = d.items || [];
+      kbCachedBase = d.base_files || [];
+      kbAutoEnabled = al.enabled !== false;
+      btnKbAutoToggle.textContent = kbAutoEnabled ? 'Tự học mỗi ngày: Bật' : 'Tự học mỗi ngày: Tắt';
+      btnKbAutoToggle.classList.toggle('on', kbAutoEnabled);
+      kbStatsText.textContent = `Kho gốc: ${kbCachedBase.length} mảng · Đã tự học: ${kbCachedItems.length} bài`;
+      renderKbList();
+    } catch (_) {
+      kbStatsText.textContent = 'Không đọc được kho kiến thức.';
+    }
+  }
+
+  async function learnKnowledgeTopic() {
+    const topic = (kbTopicInput.value || '').trim();
+    if (!topic) return;
+    btnKbLearn.disabled = true;
+    btnKbLearn.textContent = 'Đang học...';
+    showSubtitle('Bờm đang tìm hiểu trên mạng: ' + topic, 5000);
+    try {
+      const r = await fetch('/api/knowledge/learn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, origin: 'web' }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        kbTopicInput.value = '';
+        showSubtitle('Đã tự học xong và lưu vào kho: ' + (d.item?.topic || topic), 4500);
+        await loadKnowledgeList();
+      } else {
+        const errMsg = 'Lỗi tự học: ' + (d.error || 'Không rõ');
+        kbStatsText.textContent = '⚠️ ' + errMsg;
+        showSubtitle(errMsg, 5000);
+      }
+    } catch (err) {
+      kbStatsText.textContent = '⚠️ Lỗi kết nối khi tự học.';
+      showSubtitle('Lỗi kết nối khi tự học.', 4500);
+    } finally {
+      btnKbLearn.disabled = false;
+      btnKbLearn.textContent = 'Học ngay';
+    }
+  }
+
+  btnKnowledge.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    knowledgeModal.classList.add('show');
+    loadKnowledgeList();
+  });
+  btnCloseKb.addEventListener('click', (e) => { e.stopPropagation(); knowledgeModal.classList.remove('show'); });
+  knowledgeModal.addEventListener('click', (e) => { if (e.target === knowledgeModal) knowledgeModal.classList.remove('show'); });
+  btnKbLearn.addEventListener('click', learnKnowledgeTopic);
+  kbTopicInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') learnKnowledgeTopic(); });
+
+  btnKbAutoToggle.addEventListener('click', async () => {
+    const nextVal = !kbAutoEnabled;
+    try {
+      const r = await fetch('/api/knowledge/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: nextVal }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        kbAutoEnabled = !!d.auto_learn?.enabled;
+        btnKbAutoToggle.textContent = kbAutoEnabled ? 'Tự học mỗi ngày: Bật' : 'Tự học mỗi ngày: Tắt';
+        btnKbAutoToggle.classList.toggle('on', kbAutoEnabled);
+        showSubtitle(kbAutoEnabled ? 'Đã bật tự học 1 bài mới mỗi ngày' : 'Đã tắt tự học định kỳ', 3000);
+      }
+    } catch (_) {}
+  });
+
+  btnKbAutoNow.addEventListener('click', async () => {
+    btnKbAutoNow.disabled = true;
+    btnKbAutoNow.textContent = 'Đang tìm & học...';
+    showSubtitle('Bờm đang tự chọn chủ đề mới trên mạng để học...', 6000);
+    try {
+      const r = await fetch('/api/knowledge/auto_now', { method: 'POST' });
+      const d = await r.json();
+      if (d.ok) {
+        showSubtitle('Đã tự học bài mới: ' + (d.item?.topic || ''), 5000);
+        await loadKnowledgeList();
+      } else {
+        const errMsg = 'Chưa tự học được: ' + (d.error || '');
+        kbStatsText.textContent = '⚠️ ' + errMsg;
+        showSubtitle(errMsg, 5000);
+      }
+    } catch (_) {
+      kbStatsText.textContent = '⚠️ Lỗi kết nối khi tự học.';
+      showSubtitle('Lỗi kết nối khi tự học.', 4500);
+    } finally {
+      btnKbAutoNow.disabled = false;
+      btnKbAutoNow.textContent = '🎲 Tự học 1 bài ngay';
+    }
+  });
+
+  btnKbTabLearned.addEventListener('click', () => { kbActiveTab = 'learned'; renderKbList(); });
+  btnKbTabBase.addEventListener('click', () => { kbActiveTab = 'base'; renderKbList(); });
+
+  kbList.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-del]');
+    if (delBtn) {
+      const id = delBtn.dataset.del;
+      delBtn.disabled = true;
+      try {
+        const r = await fetch('/api/knowledge/' + encodeURIComponent(id), { method: 'DELETE' });
+        if (r.ok) await loadKnowledgeList();
+      } catch (_) {
+        delBtn.disabled = false;
+      }
+      return;
+    }
+    const openEl = e.target.closest('[data-open-base], [data-base-id]');
+    if (openEl) {
+      const fid = openEl.dataset.openBase || openEl.dataset.baseId;
+      const bodyEl = document.getElementById('baseBody_' + fid);
+      if (!bodyEl) return;
+      if (bodyEl.style.display === 'block') {
+        bodyEl.style.display = 'none';
+        return;
+      }
+      bodyEl.style.display = 'block';
+      if (!bodyEl.dataset.loaded) {
+        bodyEl.textContent = 'Đang tải nội dung...';
+        try {
+          const r = await fetch('/api/knowledge/base/' + encodeURIComponent(fid));
+          const d = await r.json();
+          bodyEl.textContent = d.ok ? d.content : ('Lỗi: ' + (d.error || 'Không đọc được'));
+          bodyEl.dataset.loaded = '1';
+        } catch (_) {
+          bodyEl.textContent = 'Lỗi kết nối khi tải nội dung.';
+        }
+      }
+    }
+  });
+
+  btnColor.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    prefs.themeIdx = (prefs.themeIdx + 1) % THEMES.length;
+    localStorage.setItem('xz_theme', String(prefs.themeIdx));
+    showSubtitle('Màu mắt: ' + THEMES[prefs.themeIdx].name, 2200);
+  });
+
+  btnStyle.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    prefs.styleIdx = (prefs.styleIdx + 1) % EYE_STYLES.length;
+    localStorage.setItem('xz_style', String(prefs.styleIdx));
+    showSubtitle('Kiểu mắt: ' + EYE_STYLES[prefs.styleIdx].name, 2200);
+  });
+
+  btnClock.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    prefs.showClock = !prefs.showClock;
+    localStorage.setItem('xz_clock', prefs.showClock ? '1' : '0');
+    updateClock();
+    showSubtitle(prefs.showClock ? 'Hiện đồng hồ khi ngủ' : 'Ẩn đồng hồ khi ngủ', 2200);
+  });
+
+  btnNight.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    prefs.nightMode = !prefs.nightMode;
+    localStorage.setItem('xz_night', prefs.nightMode ? '1' : '0');
+    document.body.classList.toggle('night', prefs.nightMode);
+    showSubtitle(prefs.nightMode ? 'Chế độ đêm: đã dịu ánh sáng' : 'Chế độ bình thường', 2200);
+  });
+
+  btnCode.addEventListener('click', async (e) => {
+    e.stopPropagation(); flashControls();
+    try {
+      const r = await fetch('/api/ota');
+      const d = await r.json();
+      if (d.mac) macInfoEl.textContent = 'MAC: ' + d.mac;
+      actCodeEl.textContent = (d.activation && d.activation.code) ? d.activation.code : 'ĐÃ KÍCH HOẠT';
+      activationBox.classList.add('show');
+    } catch (err) {
+      showSubtitle('Không kiểm tra được OTA: ' + err.message, 4000);
+    }
+  });
+
+  btnFull.addEventListener('click', (e) => {
+    e.stopPropagation(); flashControls();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
+
+  document.getElementById('btnCopyCode').addEventListener('click', () => {
+    const code = actCodeEl.textContent.trim();
+    if (code && /^\d+$/.test(code)) {
+      navigator.clipboard?.writeText(code);
+      showSubtitle('Đã sao chép mã: ' + code, 2500);
+    }
+  });
+  document.getElementById('btnCheckAct').addEventListener('click', () => {
+    activationBox.classList.remove('show');
+    if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+    connectBridge(true);
+  });
+  document.getElementById('btnCloseAct').addEventListener('click', () => {
+    activationBox.classList.remove('show');
+  });
+
+  // ===== AMOLED ROBOT EYES RENDERER (60FPS) =====
+  let blinkProg = 0, blinkDir = 0;
+  let nextBlinkAt = performance.now() + 2600;
+  let gazeX = 0, gazeY = 0, targetGazeX = 0, targetGazeY = 0;
+  let nextGazeAt = performance.now() + 2000;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function getEmotionColor(emo) {
+    const base = THEMES[prefs.themeIdx].color;
+    switch (emo) {
+      case 'happy': case 'laughing': case 'funny': case 'delicious': return '#4ade80';
+      case 'loving': case 'kissy': case 'embarrassed': return '#fb7185';
+      case 'angry': return '#f97316';
+      case 'sad': case 'crying': return '#60a5fa';
+      case 'thinking': case 'confused': case 'surprised': case 'shocked': return '#facc15';
+      case 'sleepy': case 'relaxed': return prefs.themeIdx === 0 ? '#818cf8' : base;
+      default: return base;
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPixelEye(w, h, color) {
+    const cell = Math.max(10, Math.round(w / 9));
+    const cols = Math.max(5, Math.round(w / cell));
+    const rows = Math.max(2, Math.round(h / cell));
+    const startX = -(cols * cell) / 2;
+    const startY = -(rows * cell) / 2;
+    ctx.fillStyle = color;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        // Chamfer corners
+        const isCorner = (r === 0 || r === rows - 1) && (c === 0 || c === cols - 1);
+        if (isCorner && rows >= 4 && cols >= 4) continue;
+        ctx.fillRect(startX + c * cell + 2, startY + r * cell + 2, cell - 4, cell - 4);
+      }
+    }
+  }
+
+  function drawEye(cx, cy, w, h, isLeft, emo, color, blink) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 26;
+
+    const effH = Math.max(8, h * (1 - blink * 0.94));
+    const styleId = EYE_STYLES[prefs.styleIdx].id;
+
+    if (emo === 'happy' || emo === 'laughing' || emo === 'funny') {
+      ctx.lineWidth = Math.max(14, w * 0.16);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, effH * 0.15, w * 0.44, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (emo === 'winking' && !isLeft) {
+      ctx.lineWidth = Math.max(14, w * 0.15);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, effH * 0.1, w * 0.42, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (emo === 'loving' || emo === 'kissy') {
+      const s = Math.min(w, effH) * 0.56;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.55);
+      ctx.bezierCurveTo(-s * 1.1, -s * 0.15, -s * 0.55, -s * 1.05, 0, -s * 0.38);
+      ctx.bezierCurveTo(s * 0.55, -s * 1.05, s * 1.1, -s * 0.15, 0, s * 0.55);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    let drawW = w;
+    let drawH = effH;
+    if (emo === 'sleepy' || emo === 'relaxed') drawH = Math.max(12, effH * 0.32);
+    if (emo === 'surprised' || emo === 'shocked') drawH = effH * 1.12;
+    if (emo === 'cool') drawH = effH * 0.54;
+
+    if (styleId === 'pixel') {
+      drawPixelEye(drawW, drawH, color);
+    } else if (styleId === 'round') {
+      const rx = drawW * 0.5;
+      const ry = Math.min(drawH * 0.5, drawW * 0.54);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, Math.max(6, ry), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const r = Math.min(drawW * 0.36, drawH * 0.45);
+      roundRect(-drawW / 2, -drawH / 2, drawW, drawH, r);
+      ctx.fill();
+    }
+
+    // Glossy highlight
+    if (styleId !== 'pixel' && drawH > 42 && blink < 0.4) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.beginPath();
+      ctx.ellipse(-drawW * 0.18, -drawH * 0.2, drawW * 0.11, Math.min(drawH * 0.13, drawW * 0.14), -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Eyelid masks
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#000000';
+    if (emo === 'angry') {
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.moveTo(-drawW * 0.6, -drawH * 0.65);
+        ctx.lineTo(drawW * 0.6, -drawH * 0.12);
+        ctx.lineTo(drawW * 0.6, -drawH * 0.72);
+      } else {
+        ctx.moveTo(drawW * 0.6, -drawH * 0.65);
+        ctx.lineTo(-drawW * 0.6, -drawH * 0.12);
+        ctx.lineTo(-drawW * 0.6, -drawH * 0.72);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (emo === 'sad' || emo === 'crying') {
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.moveTo(-drawW * 0.6, -drawH * 0.15);
+        ctx.lineTo(drawW * 0.6, -drawH * 0.65);
+        ctx.lineTo(-drawW * 0.6, -drawH * 0.72);
+      } else {
+        ctx.moveTo(drawW * 0.6, -drawH * 0.15);
+        ctx.lineTo(-drawW * 0.6, -drawH * 0.65);
+        ctx.lineTo(drawW * 0.6, -drawH * 0.72);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (emo === 'thinking' || emo === 'confused') {
+      if (isLeft) ctx.fillRect(-drawW * 0.6, -drawH * 0.6, drawW * 1.2, drawH * 0.28);
+    }
+
+    ctx.restore();
+  }
+
+  function render(now) {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+
+    // Blink
+    if (now > nextBlinkAt && blinkDir === 0) blinkDir = 1;
+    if (blinkDir === 1) {
+      blinkProg += 0.18;
+      if (blinkProg >= 1) { blinkProg = 1; blinkDir = -1; }
+    } else if (blinkDir === -1) {
+      blinkProg -= 0.14;
+      if (blinkProg <= 0) {
+        blinkProg = 0; blinkDir = 0;
+        nextBlinkAt = now + 2200 + Math.random() * 3400;
+      }
+    }
+
+    // Gaze
+    if (now > nextGazeAt) {
+      if (state.phase === 'listening') {
+        targetGazeX = (Math.random() - 0.5) * 14;
+        targetGazeY = -6 + (Math.random() - 0.5) * 8;
+      } else if (state.emotion === 'thinking') {
+        targetGazeX = 24;
+        targetGazeY = -18;
+      } else if (state.phase === 'sleep') {
+        targetGazeX = 0;
+        targetGazeY = 10;
+      } else {
+        targetGazeX = (Math.random() - 0.5) * 34;
+        targetGazeY = (Math.random() - 0.5) * 18;
+      }
+      nextGazeAt = now + 1400 + Math.random() * 2400;
+    }
+    gazeX += (targetGazeX - gazeX) * 0.06;
+    gazeY += (targetGazeY - gazeY) * 0.06;
+
+    const isPortrait = H > W;
+    const scale = isPortrait ? Math.min(W / 440, H / 720) : Math.min(W / 760, H / 420);
+    const isSleepClock = prefs.showClock && state.phase === 'sleep';
+    const eyeScale = isSleepClock ? (isPortrait ? 0.88 : 0.78) : 1.0;
+    const eyeW = Math.max(66, 132 * scale * eyeScale);
+    const audioBoost = state.phase === 'speaking'
+      ? state.spkLevel * 26 * scale
+      : (state.phase === 'listening' ? state.micLevel * 18 * scale : 0);
+    const eyeH = Math.max(82, 168 * scale * eyeScale + audioBoost);
+    const gap = Math.max(96, (isPortrait ? 185 : 225) * scale * eyeScale);
+    const breathe = Math.sin(now / 950) * 4 * scale;
+
+    const cy = (isSleepClock ? (isPortrait ? H * 0.56 : H * 0.64) : H * 0.47) + gazeY + breathe;
+    const lx = W * 0.5 - gap * 0.5 + gazeX;
+    const rx = W * 0.5 + gap * 0.5 + gazeX;
+    const color = getEmotionColor(state.emotion);
+
+    drawEye(lx, cy, eyeW, eyeH, true, state.emotion, color, blinkProg);
+    drawEye(rx, cy, eyeW, eyeH, false, state.emotion, color, blinkProg);
+
+    // Floating Zzz when sleeping
+    if (state.phase === 'sleep') {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.font = `700 ${Math.round(18 * scale)}px -apple-system, sans-serif`;
+      for (let i = 0; i < 3; i++) {
+        const t = ((now / 2200) + i * 0.33) % 1;
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.55;
+        ctx.fillText('z', rx + eyeW * 0.55 + t * 26 * scale + i * 8, cy - eyeH * 0.25 - t * 42 * scale);
+      }
+      ctx.restore();
+    }
+
+    // Voice wave visualizer
+    if (state.phase === 'speaking' || state.phase === 'listening') {
+      const level = state.phase === 'speaking' ? state.spkLevel : state.micLevel;
+      const barCount = 9;
+      const barW = 6 * scale;
+      const barGap = 11 * scale;
+      const totalW = barCount * barW + (barCount - 1) * barGap;
+      const startX = W * 0.5 - totalW * 0.5;
+      const baseY = cy + eyeH * 0.68;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.72;
+      for (let i = 0; i < barCount; i++) {
+        const centerDist = 1 - Math.abs(i - 4) / 4.5;
+        const wave = Math.abs(Math.sin(now / 120 + i * 0.7));
+        const bh = Math.max(5, (6 + (level * 42 + 6) * wave) * centerDist * scale);
+        roundRect(startX + i * (barW + barGap), baseY - bh / 2, barW, bh, 4);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  // Ẩn các nút riêng của bản Mac trên bản Cloud iPhone 11 cho gọn màn hình
+  [btnMusic, btnKnowledge, btnCam, btnFlipCam, btnWatch].forEach((el) => {
+    if (el) el.style.display = 'none';
+  });
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    if (btnFull) btnFull.style.display = 'none';
+    if (btnWake) btnWake.style.display = 'none';
+  }
+
+  // Initial OTA info
+  fetch('/api/ota').then(r => r.json()).then(d => {
+    if (d.mac) {
+      state.mac = d.mac;
+      macInfoEl.textContent = 'MAC: ' + d.mac;
+    }
+    if (d.activation && d.activation.code) {
+      state.activationCode = d.activation.code;
+      actCodeEl.textContent = d.activation.code;
+    }
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

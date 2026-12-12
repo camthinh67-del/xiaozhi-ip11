@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: xiaozhi-ip11
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: XIAOZHI_MAC
+        sync: false
+      - key: XIAOZHI_CLIENT_ID
+        sync: false
